@@ -79,6 +79,7 @@
             "group": "Guides",
             "pages": [
               "guides/identify-users",
+              "guides/revenuecat",
               "guides/unread-badge",
               "guides/mcp"
             ]
