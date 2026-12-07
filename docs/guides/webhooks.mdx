@@ -1,0 +1,161 @@
+---
+title: Outbound webhooks
+description: Receive real-time signed JSON payloads for coding and ops agents, or instant alerts in Bark, Slack, and Discord with quiet hours.
+---
+
+Outbound webhooks notify your server, external AI agents, or personal devices the moment important events happen in Feddy.
+
+Each project supports four presets:
+
+- **Generic (HMAC)**: self-contained JSON diagnostic payload signed with HMAC-SHA256. Runs 24/7 and ignores quiet hours so coding and ops agents can investigate issues immediately.
+- **Bark (iOS)**: push alerts straight to your iPhone with `timeSensitive` priority for P0 bug spikes and direct deep links into the conversation.
+- **Slack**: incoming webhook cards with priority, sentiment, risk flags, device, and subscription context.
+- **Discord**: rich embeds colored by severity with direct dashboard links.
+
+## Add a webhook
+
+<Steps>
+  <Step title="Open Integrations">
+    In the Feddy dashboard, open your project and go to **Settings → Integrations**. Under **Webhooks**, click **Add webhook**.
+  </Step>
+
+  <Step title="Choose a preset and URL">
+    Give the endpoint a name, pick **Generic (HMAC)**, **Bark (iOS)**, **Slack**, or **Discord**, and paste your `https://` endpoint URL.
+
+    Feddy blocks non-HTTPS URLs, embedded credentials, private or loopback IP addresses, and redirects to prevent SSRF.
+  </Step>
+
+  <Step title="Select events and quiet hours">
+    Pick the events you want to receive. By default, Feddy selects high-signal events (`spike.detected`, `conversation.escalated`, and `conversation.handoff`) to avoid alert fatigue.
+
+    For **Bark**, **Slack**, and **Discord**, you can optionally configure **Quiet hours** (IANA timezone, start/end times including overnight ranges like `23:00`–`08:00`, and whether P0 spikes should break through).
+  </Step>
+
+  <Step title="Save and test">
+    Click **Create webhook**. For **Generic** webhooks, copy the signing secret (`whsec_...`) — it is shown once. Click **Send test** to verify connectivity and inspect the HTTP status and latency immediately.
+  </Step>
+</Steps>
+
+## Event catalog
+
+| Event | Severity | When it fires |
+| --- | --- | --- |
+| `spike.detected` | **P0** | Multiple unique users hit the same app-version bug or request within the sliding window (default: 3 users in 60 minutes), or the affected count doubles during cooldown. |
+| `conversation.escalated` | **P1** | Milo detects angry sentiment, app-store review risk, or a paying user blocked from core features. |
+| `conversation.handoff` | **P2** | Milo hands a conversation to your team, or an end user requests a person. |
+| `request.threshold_reached` | **P2** | A tracked request crosses 5, 10, 25, 50, or 100 unique users. |
+| `approval.pending` | **P2** | An external agent queues a reply draft that requires your review. |
+| `conversation.created` | **P3** | A new conversation is opened by an end user (unchecked by default). |
+| `conversation.replied` | **P3** | A new reply message is posted in a conversation (unchecked by default). |
+
+## Diagnostic payload (`generic` preset)
+
+Generic webhooks send a self-contained JSON payload so external agents can start diagnosing without extra round trips:
+
+```json
+{
+  "event_id": "evt_7f4b2c19...",
+  "event_type": "conversation.escalated",
+  "severity": "p1",
+  "occurred_at": "2026-12-07T15:30:00.000Z",
+  "dashboard_url": "https://dash.feddy.app/projects/acme/inbox/...",
+  "project": { "id": "...", "slug": "acme", "name": "Acme" },
+  "triage": {
+    "priority": "urgent",
+    "sentiment": "angry",
+    "risk_flags": ["payment_block", "review_risk"],
+    "milo_summary": "Pro subscriber on iOS 26.1 hit an export crash on v2.4.1."
+  },
+  "conversation": {
+    "id": "...",
+    "number": 142,
+    "status": "open",
+    "topic": "bug",
+    "request": { "id": "...", "title": "Export crash on iPad", "count": 4, "paid_count": 3 },
+    "messages": [
+      {
+        "seq": 1,
+        "author_type": "contact",
+        "body": "Just paid for yearly and export still crashes!",
+        "created_at": "2026-12-07T15:29:40.000Z",
+        "attachments": [{ "id": "...", "mime": "image/png", "size_bytes": 184320 }]
+      }
+    ]
+  },
+  "contact": {
+    "id": "...",
+    "external_id": "user_42",
+    "locale": "en",
+    "device": {
+      "platform": "ios",
+      "model": "iPhone 16 Pro",
+      "os_version": "26.1",
+      "app_version": "2.4.1",
+      "upgraded_from": null
+    },
+    "subscription": {
+      "status": "active",
+      "product_id": "acme_yearly",
+      "store": "APP_STORE",
+      "will_renew": true,
+      "environment": "PRODUCTION",
+      "expires_at": "2027-12-07T15:00:00.000Z"
+    },
+    "attributes": { "plan": "pro" },
+    "recent_conversation_ids": []
+  }
+}
+```
+
+## Verifying signatures
+
+Every `generic` delivery includes these headers:
+
+- `X-Feddy-Event`: the event type (e.g. `conversation.escalated` or `webhook.test`)
+- `X-Feddy-Delivery-Id`: unique UUID for this delivery attempt chain
+- `X-Feddy-Timestamp`: Unix timestamp in seconds
+- `X-Feddy-Signature`: `sha256=<hex>` computed as `HMAC-SHA256(secret, "<timestamp>.<rawBody>")`
+
+Verify signatures against the raw request body using a constant-time comparison and reject timestamps older than 5 minutes:
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export function verifyFeddyWebhook(
+  rawBody: string,
+  timestamp: string,
+  signature: string,
+  secret: string,
+): boolean {
+  const ageSec = Math.abs(Date.now() / 1000 - Number(timestamp));
+  if (!Number.isFinite(ageSec) || ageSec > 300) return false;
+
+  const expected = `sha256=${createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody}`, 'utf8')
+    .digest('hex')}`;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(signature.trim(), 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+```
+
+## Quiet hours
+
+Quiet hours apply only to **Bark**, **Slack**, and **Discord** webhooks. **Generic** webhooks always deliver 24/7.
+
+- Non-P0 events arriving inside the quiet window are recorded as **Quiet hours** (`suppressed_quiet_hours`) instead of waking you up.
+- When **Allow P0 spikes** is enabled (default), `spike.detected` events still deliver immediately (`level: "timeSensitive"` on Bark).
+- Once the quiet window ends, Feddy sends a single summary message with the count of held events and a link to your inbox.
+
+## Retries and circuit breaker
+
+- Requests time out after **10 seconds** and do not follow HTTP `3xx` redirects.
+- Failed deliveries retry up to **5 times** with exponential backoff (`10s`, `30s`, `2m`, `10m`, `30m`).
+- After **10 consecutive final failures**, Feddy pauses the endpoint automatically and emails workspace owners. Re-enabling the webhook resets the failure counter.
+- Delivery logs are kept for **14 days** and the last 20 attempts are visible on the webhook detail page.
+
+## Plan limits
+
+- **Free**: not included
+- **Pro**: up to 2 endpoints per project
+- **Business**: up to 10 endpoints per project

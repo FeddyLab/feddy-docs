@@ -80,6 +80,7 @@
             "pages": [
               "guides/identify-users",
               "guides/revenuecat",
+              "guides/webhooks",
               "guides/unread-badge",
               "guides/mcp"
             ]
