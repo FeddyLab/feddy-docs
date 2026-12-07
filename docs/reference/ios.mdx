@@ -92,6 +92,32 @@ Feddy.replyPopupsEnabled = false
 Feddy.replyPopupsEnabled = true
 ```
 
+## `Feddy.localArticles`, `supportedActionKeys`, `onAction`
+
+```swift
+public struct FeddyLocalArticle: Identifiable, Hashable, Sendable {
+    public init(id: String, title: String, subtitle: String? = nil, actionKey: String, systemImage: String? = nil)
+}
+
+@MainActor static var localArticles: [FeddyLocalArticle]
+@MainActor static var supportedActionKeys: Set<String>
+@MainActor static var onAction: ((String) -> Void)?
+```
+
+Registers offline help entries (for example bundled video guides) shown ahead of cloud FAQ entries on the home screen, and handles action buttons triggered from local articles, cloud FAQ articles, or automated chat replies.
+
+Cloud FAQ articles and chat replies only render an action button when its key is listed in `supportedActionKeys` and `onAction` is set, so older app versions never display dead buttons.
+
+```swift
+Feddy.localArticles = [
+    FeddyLocalArticle(id: "walkthrough", title: "Getting started", subtitle: "30s guide", actionKey: "open_walkthrough"),
+]
+Feddy.supportedActionKeys = ["open_walkthrough", "restore_purchase"]
+Feddy.onAction = { key in
+    // Handle the action inside your app
+}
+```
+
 ## `View.feddyUnreadBadge()`
 
 ```swift
