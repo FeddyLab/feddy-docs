@@ -86,17 +86,21 @@ The connection acts as you, in the projects you can see. It stops working if you
 | Tool | What it does |
 |---|---|
 | `list_projects` | Lists your projects |
-| `list_conversations` | Lists conversations, filtered by project, status, unread, or text |
-| `get_conversation` | Reads a whole conversation by number (`#118`) or ID, with who the user is, the device they wrote from, and where a reply will reach them |
+| `list_conversations` | Lists conversations, filtered by project, status, priority, sentiment, risk flags, app version, topic, attributes, or full-text search |
+| `get_conversation` | Reads a whole conversation by number (`#118`) or ID, with device, subscription status, triage flags, and where a reply will reach the user |
 | `get_attachment` | Loads an image attached to a message so your assistant can see the screenshot |
-| `reply` | Sends a reply to the user, optionally translated into their language |
-| `add_note` | Adds a note only your team sees |
-| `update_conversation` | Closes or reopens a conversation, or changes its topic |
-| `find_contacts`, `get_contact` | Finds users by name, email, or the details your app sends |
-| `list_answers`, `create_answer`, `update_answer` | Reads and edits the answers Milo replies from |
-| `get_milo`, `update_milo` | Reads and changes Milo's instructions and mode |
-| `list_requests`, `get_request` | Reads the feature requests and bugs Milo grouped from conversations |
-| `list_unanswered` | Lists the questions Milo couldn't answer |
+| `reply`, `batch_reply` | Sends a reply to one or up to 100 conversations, optionally translated into each user's language |
+| `start_conversation`, `notify_request` | Proactively messages a contact or notifies users linked to a shipped request |
+| `add_note`, `update_conversation`, `batch_update_conversations` | Adds internal notes, closes or reopens threads, and updates topics or priorities |
+| `list_tags`, `tag_conversation`, `mark_read`, `list_saved_replies` | Manages tags, read/unread state, and reads saved reply templates |
+| `find_contacts`, `get_contact` | Finds users by name, email, app version, or custom attributes |
+| `list_answers`, `create_answer`, `update_answer`, `list_answer_changes`, `undo_answer_learning` | Reads, edits, audits, and reverts Milo's FAQ answers and auto-learning changes |
+| `get_milo`, `update_milo`, `test_milo` | Reads and edits Milo's instructions and mode, or dry-runs a test question against Milo |
+| `list_knowledge_sources`, `create_knowledge_source`, `sync_knowledge_source` | Lists, adds, and re-syncs website, App Store, and text knowledge sources |
+| `list_requests`, `get_request`, `update_request`, `merge_requests`, `link_conversation_request` | Reads, updates, merges, and links feature requests and bugs grouped by Milo |
+| `list_unanswered`, `review_unanswered` | Lists and clears questions Milo couldn't answer |
+| `get_stats`, `list_spike_alerts`, `ack_spike_alert` | Reads ticket volume, Milo resolution rate, and active version-bug or request spike alerts |
+| `list_webhooks`, `get_webhook` | Inspects outbound webhook status and recent delivery logs for troubleshooting |
 
 Your plan applies the same way it does in the dashboard. For example, translated replies need a paid plan.
 
