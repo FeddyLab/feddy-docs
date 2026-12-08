@@ -81,6 +81,7 @@
               "guides/identify-users",
               "guides/revenuecat",
               "guides/webhooks",
+              "guides/headless-api",
               "guides/unread-badge",
               "guides/mcp"
             ]

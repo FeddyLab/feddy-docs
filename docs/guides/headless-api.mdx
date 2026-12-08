@@ -1,0 +1,104 @@
+---
+title: Headless API & agent approvals
+description: Connect CI, GitHub Actions, and unattended external agents to Feddy with project-scoped API tokens, layered autonomy rules, and human-in-the-loop approvals.
+---
+
+Use the Headless REST API (`/api/v1/*`) when an unattended script, CI job, or external coding agent needs to read conversations, draft replies, or trigger updates without interactive OAuth.
+
+Every token is scoped to a single project and backed by your project's **Agent policy**, so automated replies never go out unchecked on high-risk threads or bulk sends.
+
+## Create an API token
+
+<Steps>
+  <Step title="Open API & Agents">
+    In the Feddy dashboard, open your project and go to **Settings → API & Agents**.
+  </Step>
+
+  <Step title="Generate a scoped token">
+    Under **API tokens**, click **New token**. Give it a descriptive name (for example `GitHub Actions release bot`), pick only the scopes it needs, and optionally set an expiration in days.
+  </Step>
+
+  <Step title="Store the bearer token">
+    Copy the `fdt_...` token immediately — Feddy stores only its SHA-256 hash and cannot show it again.
+  </Step>
+</Steps>
+
+<Note>
+  API tokens are included on **Pro** (up to 2 active tokens per project) and **Business** (unlimited). Tokens only work on `https://core.feddy.app/api/v1/*` — they cannot access `/admin/*` or `/mcp`.
+</Note>
+
+## Scopes
+
+| Scope | What it allows |
+| --- | --- |
+| `conversations:read` | Read project info, conversations, attachments, contacts, requests, analytics, spike alerts, answers, knowledge sources, Milo settings, and queued approvals. |
+| `conversations:draft` | Add internal notes, submit reply drafts into the approval queue, update conversation status/topic, mark read, manage tags, and acknowledge spike alerts. |
+| `conversations:reply` | Send replies, start outbound conversations, send batch replies, and notify shipped requests (always subject to **Agent policy**). |
+| `requests:write` | Update request status/title, merge requests, and link conversations to requests. |
+| `knowledge:write` | Create and update answers, manage and sync knowledge sources, update Milo settings, and run Milo dry tests. |
+| `releases:write` | Sync app releases to refresh answers and draft follow-up notices. |
+
+## Authentication and base URL
+
+Pass your token as a Bearer header on every request:
+
+```bash
+curl https://core.feddy.app/api/v1/conversations?needs_reply=true \
+  -H "Authorization: Bearer fdt_your_token_here"
+```
+
+Because each token is bound to one project, you do not need to pass `project_id`. Passing a different `project_id` returns `403 project_mismatch`. Rate limit: **120 requests per minute per token**.
+
+## Endpoints
+
+| Method | Path | Scope | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/project` | `conversations:read` | Return project metadata and current `agent_policy`. |
+| `GET` | `/api/v1/stats` | `conversations:read` | Return analytics overview. |
+| `GET` | `/api/v1/conversations` | `conversations:read` | List conversations (supports `status`, `needs_reply`, `priority`, `sentiment`, `risk_flag`, `topic`, `q`, etc.). |
+| `GET` | `/api/v1/conversations/:id` | `conversations:read` | Read full thread, messages, device context, and subscription snapshot. |
+| `GET` | `/api/v1/attachments/:id` | `conversations:read` | Download an attachment binary. |
+| `POST` | `/api/v1/conversations/:id/notes` | `conversations:draft` | Add an internal team note (never visible to end users). |
+| `POST` | `/api/v1/conversations/:id/drafts` | `conversations:draft` | Queue a reply draft for human approval (`202`). |
+| `POST` | `/api/v1/conversations/:id/reply` | `conversations:reply` | Send a reply (`201`) or queue for approval (`202`) based on Agent policy. |
+| `POST` | `/api/v1/conversations/batch-reply` | `conversations:reply` | Reply to up to 100 conversations by `conversation_ids` or `request_id` (queued for approval by default). |
+| `PATCH` | `/api/v1/conversations/:id` | `conversations:draft` | Update status, topic, or assignee. |
+| `POST` | `/api/v1/conversations/:id/read` | `conversations:draft` | Mark conversation read. |
+| `POST` / `DELETE` | `/api/v1/conversations/:id/tags` | `conversations:draft` | Add or remove tags. |
+| `GET` | `/api/v1/contacts` | `conversations:read` | Search contacts. |
+| `GET` | `/api/v1/contacts/:id` | `conversations:read` | Read contact profile, latest device, and RevenueCat subscription. |
+| `POST` | `/api/v1/contacts/:id/conversations` | `conversations:reply` | Proactively start a new conversation with a contact. |
+| `GET` | `/api/v1/requests` / `:id` | `conversations:read` | List or inspect user requests. |
+| `PATCH` | `/api/v1/requests/:id` | `requests:write` | Update request title, kind, or status. |
+| `POST` | `/api/v1/requests/:id/merge` | `requests:write` | Merge duplicate requests. |
+| `POST` | `/api/v1/requests/:id/mentions` | `requests:write` | Link a conversation to a request. |
+| `POST` | `/api/v1/requests/:id/notify` | `conversations:reply` | Notify users waiting on a shipped request (queued for approval by default). |
+| `GET` | `/api/v1/spike-alerts` | `conversations:read` | List bug and request spike alerts. |
+| `POST` | `/api/v1/spike-alerts/:id/ack` | `conversations:draft` | Acknowledge a spike alert. |
+| `GET` | `/api/v1/approvals` / `:id` | `conversations:read` | Inspect queued approvals and delivery results (read-only). |
+| `GET` / `POST` / `PATCH` | `/api/v1/answers` | `knowledge:write` | Manage saved answers and in-app FAQ entries. |
+| `GET` / `POST` | `/api/v1/knowledge-sources` | `knowledge:write` | List, add, or trigger sync (`/:id/sync`) for knowledge sources. |
+| `GET` / `PATCH` | `/api/v1/milo` | `knowledge:write` | Read or update Milo settings, and dry-run via `POST /api/v1/milo/test`. |
+
+## Layered autonomy & approvals
+
+Under **Settings → API & Agents → Agent policy**, you configure guardrails that apply to both **MCP** and **Headless API** tokens (human teammates replying from the dashboard are never blocked):
+
+- **Emergency stop**: immediately blocks every external agent outbound send (`403 agent_emergency_stop`). Reads, internal notes, and draft submissions keep working.
+- **Single replies** (default: **Auto send**): normal 1-to-1 replies send immediately unless switched to **Approval**.
+- **High-risk conversations** (default: **Approval**): threads flagged as `angry`, `urgent`, `review_risk`, or `payment_block` are held for review instead of sending automatically.
+- **Batch notifications** (default: **Approval**): bulk replies and shipped-request announcements always queue for human review first.
+- **Hourly send cap** (default: **30**): once automatic agent sends reach this limit within 60 minutes, further sends automatically fall back to the approval queue.
+
+When a send is queued, the API returns HTTP `202`:
+
+```json
+{
+  "status": "pending_approval",
+  "action_id": "8e3c...",
+  "reason": "high_risk_conversation",
+  "target_count": 1
+}
+```
+
+Feddy also emits the `approval.pending` outbound webhook event so you can receive an instant Bark, Slack, or Discord alert with a deep link straight to **Approvals** in the dashboard. There you can edit wording, skip individual recipients, and click **Approve & Send** or **Reject**. External agents can read approval status, but can never approve their own actions.

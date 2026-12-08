@@ -107,3 +107,14 @@ Your plan applies the same way it does in the dashboard. For example, translated
 ## Teach Milo by telling your assistant
 
 When you say how support should work from now on, your assistant updates Milo's instructions. When you state a fact users ask about, it saves an answer. Both take effect on Milo's next reply. To check what changed, open **Settings → Milo AI** in the dashboard, or ask your assistant to show Milo's settings.
+
+## Guardrails and approval queue
+
+Every outbound reply tool (`reply`, `batch_reply`, `start_conversation`, and `notify_request`) honors your project's **Agent policy** under **Settings → API & Agents**:
+
+- High-risk threads (`angry`, `urgent`, `review_risk`, or `payment_block`) and batch notifications are queued for human approval by default instead of sending immediately.
+- Turning on **Emergency stop** blocks all external outbound sends right away while keeping reads and internal notes working.
+- Your assistant can check approval status using `list_approvals` and `get_approval`, while only human teammates in the dashboard can approve or reject queued sends.
+
+See [Headless API & agent approvals](/guides/headless-api) for the full policy rules and REST endpoints.
+
